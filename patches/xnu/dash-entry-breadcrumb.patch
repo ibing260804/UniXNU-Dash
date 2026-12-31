@@ -25,7 +25,7 @@
 +		add x16, x28, x16
 +		add x16, x16, #12
 +		movz x17, #0x4144
-+		movk x17, #0x494c, lsl #16
++		movk x17, #0x4853, lsl #16
 +		movk x17, #0x583a, lsl #32
 +		movk x17, #(0x0a30 + \stage), lsl #48
 +		.rept 8
@@ -119,8 +119,8 @@
 +		cmp w12, w15
 +		b.ne 991f
 +		ldr w12, [x16, #44]
-+		movz w15, #0x6c61
-+		movk w15, #0x0069, lsl #16
++		movz w15, #0x7361
++		movk w15, #0x0068, lsl #16
 +		cmp w12, w15
 +		b.eq 994f
 +		b 991f
