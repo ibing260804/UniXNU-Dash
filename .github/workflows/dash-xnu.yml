@@ -80,8 +80,16 @@ jobs:
           repository: localhosts-A/UniXNU
           ref: ${{ steps.pins.outputs.unixnu_commit }}
           path: UniXNU
-          submodules: recursive
+          submodules: false
           persist-credentials: false
+
+      - name: Init submodules except NativeMetal (pinned commit missing upstream)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd UniXNU
+          git submodule update --init --depth 1 -- $(git config -f .gitmodules --get-regexp path | awk '{print $2}' | grep -v '^drivers/NativeMetal$')
+          git clone --depth 1 https://github.com/UniXNU/NativeMetal.git drivers/NativeMetal
 
       - name: Test UniXNU build driver
         shell: bash
