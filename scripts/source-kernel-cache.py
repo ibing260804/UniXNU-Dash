@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import shutil
 import subprocess
 
 
@@ -31,11 +32,24 @@ def main():
     if len(args.key) != 64 or any(ch not in "0123456789abcdef" for ch in args.key):
         parser.error("input key must be a SHA-256 fingerprint")
     stamp = args.tree / ".cache/source-kernel-cache.json"
-    current = snapshot(args.tree, args.key)
-    if args.mode == "record":
+    if args.mode == "verify":
+        try:
+            current = snapshot(args.tree, args.key)
+        except Exception as error:
+            # A restored exact cache without its output (or with mismatched
+            # output) is poisoned: upstream build treats the leftover cache
+            # as done and errors instead of rebuilding. Invalidate it so
+            # the caller's rebuild branch starts clean, then report a miss.
+            if stamp.exists():
+                shutil.rmtree(args.tree / ".cache", ignore_errors=True)
+                shutil.rmtree(args.tree / "build/xnu", ignore_errors=True)
+                print(f"source kernel cache invalidated (incomplete restore): {error}")
+            raise SystemExit("cached source kernel missing or does not match its exact-input stamp; treating as cache miss")
+        if json.loads(stamp.read_text()) != current:
+            raise SystemExit("cached source kernel does not match its exact-input stamp; treating as cache miss")
+    else:
+        current = snapshot(args.tree, args.key)
         stamp.write_text(json.dumps(current, indent=2, sort_keys=True) + "\n")
-    elif json.loads(stamp.read_text()) != current:
-        raise SystemExit("cached source kernel does not match its exact-input stamp")
     print(f"source kernel cache {args.mode}: {current['kernel_sha256']}")
 
 
