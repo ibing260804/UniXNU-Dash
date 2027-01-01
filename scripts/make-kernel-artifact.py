@@ -14,9 +14,34 @@ def git_head(path):
     return subprocess.check_output(["git", "-C", str(path), "rev-parse", "HEAD"], text=True).strip()
 
 
-def git_clean(path):
-    status = subprocess.check_output(["git", "-C", str(path), "status", "--porcelain"], text=True)
-    if status.strip():
+# Dash (Mali) does not build NativeMetal (Adreno), and the pinned gitlink
+# commit is unreachable upstream, so CI substitutes a shallow clone of its
+# HEAD. That checkout differs from the gitlink and shows as " M
+# drivers/NativeMetal"; it is not a dash kernel input. Exclude it from the
+# UniXNU clean check, mirroring scripts/kernel-cache-key.py. Every other
+# dirty path is still rejected.
+UNIXNU_CLEAN_EXCLUDED = frozenset({"drivers/NativeMetal"})
+
+
+def git_clean(path, excluded=frozenset()):
+    fields = subprocess.check_output(
+        ["git", "-C", str(path), "status", "--porcelain", "-z"]).split(b"\0")
+    dirty = []
+    index = 0
+    while index < len(fields):
+        line = fields[index]
+        index += 1
+        if not line:
+            continue
+        # Porcelain v1 -z: XY + space + path; renames/copies (R/C in either
+        # column) carry the source path as the next NUL field.
+        if line[:1] in (b"R", b"C") or line[1:2] in (b"R", b"C"):
+            index += 1
+        if line[3:].decode() in excluded:
+            continue
+        dirty.append(line.decode())
+    if dirty:
+        status = "\n".join(dirty) + "\n"
         raise SystemExit(f"repository must be clean before producing a public artifact: {path}\n{status}")
 
 
@@ -67,8 +92,8 @@ def main():
     xnu_work = tree / ".cache/xnu-work"
     if not (xnu_work / ".git").is_dir():
         raise SystemExit("XNU source checkout is missing from the completed build tree")
-    for path in (args.unixnu, args.device_repo):
-        git_clean(path)
+    git_clean(args.unixnu, UNIXNU_CLEAN_EXCLUDED)
+    git_clean(args.device_repo)
     board = tomllib.loads((args.device_repo / "board.toml").read_text())
     expected_unixnu = board.get("firmware", {}).get("unixnu_commit")
     if not expected_unixnu or git_head(args.unixnu) != expected_unixnu:
