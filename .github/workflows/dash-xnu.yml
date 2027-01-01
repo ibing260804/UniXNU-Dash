@@ -90,6 +90,20 @@ jobs:
           cd UniXNU
           git submodule update --init --depth 1 -- $(git config -f .gitmodules --get-regexp path | awk '{print $2}' | grep -v '^drivers/NativeMetal$')
           git clone --depth 1 https://github.com/UniXNU/NativeMetal.git drivers/NativeMetal
+          # Upstream ./unixnu build (kernel and package) calls
+          # feeds.update_submodules(), i.e. git submodule update --init
+          # --recursive with no pathspec, which would try to check out the
+          # unreachable NativeMetal pin again and fail the Build step.
+          # Mark the substitute clone inactive / update=none in .git/config
+          # (not a tracked file, so the fingerprint stays clean) so every
+          # later recursive update in this job skips it. Dash is Mali and
+          # does not build NativeMetal (Adreno).
+          git config submodule.drivers/NativeMetal.update none
+          git config submodule.drivers/NativeMetal.active false
+          # Prove the exact upstream recursive update now succeeds and
+          # leaves the substitute clone in place for module resolution.
+          git submodule update --init --recursive
+          test -d drivers/NativeMetal/.git
 
       - name: Test UniXNU build driver
         shell: bash
