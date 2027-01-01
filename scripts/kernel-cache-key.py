@@ -11,6 +11,12 @@ import tomllib
 EFI_ONLY = frozenset({
     "README.md", "drivers/DarwinBoot", "scripts/build-darwinboot.sh",
     "scripts/test-darwinboot.py", "scripts/test-darwinboot-entry.py",
+    # Dash (Mali) does not build NativeMetal (Adreno), and the pinned
+    # gitlink commit is unreachable upstream, so CI substitutes a shallow
+    # clone of its HEAD. That checkout therefore differs from the gitlink
+    # and shows as dirty; it is not a dash kernel input, so exclude it
+    # from both the fingerprint and the clean-checkout check.
+    "drivers/NativeMetal",
 })
 
 
@@ -39,7 +45,23 @@ def source_records(root, excluded=frozenset(), *, board=False):
     a gitlink while compiling different files. CI runs this before generating
     output files. Only the explicitly audited EFI paths are excluded.
     """
-    if git(root, "status", "--porcelain", "--untracked-files=normal").strip():
+    dirty = []
+    fields = git(root, "status", "--porcelain", "--untracked-files=normal",
+                 "-z").split(b"\0")
+    index = 0
+    while index < len(fields):
+        line = fields[index]
+        index += 1
+        if not line:
+            continue
+        # Porcelain v1 -z: XY + space + path; renames/copies (R/C in either
+        # column) carry the source path as the next NUL field.
+        if line[:1] in (b"R", b"C") or line[1:2] in (b"R", b"C"):
+            index += 1
+        if line[3:].decode() in excluded:
+            continue
+        dirty.append(line)
+    if dirty:
         raise ValueError(f"cache fingerprint requires a clean checkout: {root}")
     result = []
     for record in git(root, "ls-files", "--stage", "-z").split(b"\0"):

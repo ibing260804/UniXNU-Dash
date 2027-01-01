@@ -111,6 +111,27 @@ class SourceGraphTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "clean checkout"):
             self.keys()
 
+    def test_substituted_nativemetal_gitlink_is_excluded(self):
+        # CI replaces the unreachable NativeMetal pin with a shallow clone
+        # of upstream HEAD: checkout differs from the gitlink and the
+        # parent status is dirty, yet dash does not build it.
+        driver = self.repo(self.unixnu / "NativeMetal", {"source.c": "driver"})
+        target = self.unixnu / "drivers" / "NativeMetal"
+        target.parent.mkdir(exist_ok=True)
+        driver.rename(target)
+        oid = self.git(target, "rev-parse", "HEAD").decode().strip()
+        self.git(self.unixnu, "update-index", "--add", "--cacheinfo",
+                 f"160000,{oid},drivers/NativeMetal")
+        self.commit(self.unixnu)
+        before = self.keys()
+        self.change(target, "source.c")  # HEAD now differs from gitlink
+        self.assertTrue(self.git(self.unixnu, "status", "--porcelain").strip())
+        self.assertEqual(before, self.keys())
+        # Any other dirty input is still rejected.
+        (self.unixnu / "local.toml").write_text("local overrides")
+        with self.assertRaisesRegex(ValueError, "clean checkout"):
+            self.keys()
+
     def test_only_darwinboot_gitlink_is_excluded(self):
         for name in ("DarwinBoot", "OtherDriver"):
             driver = self.repo(self.unixnu / name, {"source.c": "driver"})
