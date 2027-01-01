@@ -142,7 +142,7 @@ jobs:
           path: |
             UniXNU/out/dash/tree/.cache
             UniXNU/out/dash/tree/build/xnu
-          key: dash-kernel-v3-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache_inputs.outputs.kernel }}
+          key: dash-kernel-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.cache_inputs.outputs.kernel }}
 
       - name: Restore independent EFI package cache
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.0.0
@@ -171,6 +171,9 @@ jobs:
               python3 "$cache_script" verify --tree "$UNIXNU_OUT/dash/tree" --key "$KERNEL_INPUT_KEY"; then
             echo "Reusing SHA-256-verified source XNU for identical sources and toolchain; QEMU validation follows."
           else
+            # Incomplete exact-cache restore is a miss: clear leftovers so
+            # upstream does not treat the cache as a finished build.
+            rm -rf "$UNIXNU_OUT/dash/tree/.cache" "$UNIXNU_OUT/dash/tree/build/xnu"
             ./unixnu build kernel --source-only -D "$GITHUB_WORKSPACE/UniXNU-Dash" -j "$JOBS"
             python3 "$cache_script" record --tree "$UNIXNU_OUT/dash/tree" --key "$KERNEL_INPUT_KEY"
           fi
